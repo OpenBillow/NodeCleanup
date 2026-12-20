@@ -39,6 +39,10 @@ blender -b --python tests/bundle_test.py
 
 Each prints a summary line such as `SFTEST 5.2.2 fails=0`.
 
+## How it was made
+
+Node Cleanup was written with Claude, Anthropic's AI assistant, directed and reviewed by OpenBillow. Every change is checked by an automated test suite in Blender, and the add-on verifies after each arrange that your node tree is wired exactly as before.
+
 ## Licence
 
 GPL-3.0-or-later (see `node_cleanup/LICENSE`). Made by [OpenBillow](https://openbillow.com). Bugs and ideas: [issues](https://github.com/OpenBillow/NodeCleanup/issues).
