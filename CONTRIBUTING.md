@@ -17,7 +17,11 @@ Use the **Bug report** form under [Issues](https://github.com/OpenBillow/NodeCle
    blender -b --python tests/dedupe_test.py
    blender -b --python tests/safety_test.py
    blender -b --python tests/bundle_test.py
+   blender -b --python tests/zone_test.py
+   blender --python tests/gui_viewer_test.py
    ```
+
+   The last one opens Blender's window for a few seconds: Viewer nodes only behave like they do for users in the GUI.
 
    Run them in at least one current Blender release. If your change touches older-Blender code paths, run them there too: the add-on supports Blender 2.93 and newer.
 3. Open a pull request saying what it changes, why, and which Blender versions you tested.

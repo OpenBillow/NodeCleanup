@@ -343,6 +343,122 @@ class _Ctx:
     pass
 
 
+class _Zone:
+    """A geometry-nodes zone (Repeat, For Each Element, Simulation...) laid out as
+    one block, like a frame, so no outside node lands inside the box Blender
+    draws around it. Not a node: it has no location of its own."""
+    label, label_size, shrink = "", 20, True
+
+    def __init__(self, zin, members):
+        self.name = "\x00zone " + zin.name   # never a node name
+        self.zin, self.members = zin, members
+        self.frame = zin.parent                # real frame its reroutes belong to
+        self.parent = None                     # set later: the enclosing zone or frame
+
+
+def _zones(tree, scope):
+    """Zones whose nodes can be laid out as one block. Returns {zone name: _Zone}.
+
+    Members: the zone input and output, every node on a path between them, and
+    nodes whose outputs are used only inside (a Position node feeding the loop).
+    A zone is skipped (laid out as before) if it is not wholly in scope, overlaps
+    another zone without nesting, or cuts across a frame."""
+    if tree.bl_idname != "GeometryNodeTree":
+        return {}
+    succ, pred = {}, {}
+    for l in tree.links:
+        succ.setdefault(l.from_node.name, set()).add(l.to_node.name)
+        pred.setdefault(l.to_node.name, set()).add(l.from_node.name)
+
+    def reach(start, nb):
+        seen, stack = set(), [start]
+        while stack:
+            for m in nb.get(stack.pop(), ()):
+                if m not in seen:
+                    seen.add(m)
+                    stack.append(m)
+        return seen
+
+    def descendants(f):
+        out = []
+        for n in tree.nodes:
+            p = n.parent
+            while p is not None and p != f:
+                p = p.parent
+            if p is not None and not is_frame(n):
+                out.append(n.name)
+        return out
+
+    found = []
+    for zi in tree.nodes:
+        zo = getattr(zi, "paired_output", None)
+        if zo is None or zi.name not in scope or zo.name not in scope:
+            continue
+        inner = reach(zi.name, succ) & reach(zo.name, pred)
+        after = reach(zo.name, succ)
+        grown = True
+        while grown:
+            grown = False
+            for n in tree.nodes:
+                m = n.name
+                if m in inner or m in (zi.name, zo.name) or is_frame(n) or m in after:
+                    continue
+                users = succ.get(m, set())
+                if users and users <= (inner | {zo.name}):
+                    inner.add(m)
+                    grown = True
+        members = inner | {zi.name, zo.name}
+        if not members <= scope:
+            continue
+        ok = True
+        for m in members:   # every frame between a member and the zone's level must lie wholly inside
+            p = tree.nodes[m].parent
+            while ok and p is not None and p != zi.parent:
+                ok = set(descendants(p)) <= members
+                p = p.parent
+            if not ok or (p is None and zi.parent is not None):
+                ok = False
+                break
+        if ok:
+            found.append(_Zone(zi, members))
+    # keep a proper nesting: drop the smaller of two zones that overlap without nesting
+    found.sort(key=lambda z: -len(z.members))
+    kept = []
+    for z in found:
+        if all(z.members <= k.members or z.members.isdisjoint(k.members) for k in kept):
+            kept.append(z)
+    return {z.name: z for z in kept}
+
+
+def _virtual_parents(tree, scope, zones):
+    """Parent of every node, frame and zone in the layout: the innermost zone at
+    the same frame level that holds it, else its real parent frame."""
+    def holders(item, real_parent, names):
+        cands = [z for z in zones.values() if z.zin.parent == real_parent and names <= z.members
+                 and item is not z and not (isinstance(item, _Zone) and item.members == z.members)]
+        return min(cands, key=lambda z: len(z.members)) if cands else real_parent
+
+    def frame_nodes(f):
+        out = set()
+        for n in tree.nodes:
+            p = n.parent
+            while p is not None and p != f:
+                p = p.parent
+            if p is not None and not is_frame(n):
+                out.add(n.name)
+        return out
+
+    vpar = {}
+    for nm in scope:
+        n = tree.nodes[nm]
+        names = frame_nodes(n) if is_frame(n) else {nm}
+        vpar[nm] = holders(n, n.parent, names) if names else n.parent
+    for z in zones.values():
+        z.parent = holders(z, z.zin.parent, z.members)
+        vpar[z.name] = z.parent
+    return vpar
+
+
 def _lay(ctx, members, frame, is_block):
     """Lay out `members` (siblings). Returns (w, h, rel) where rel maps node
     names and dummy keys to positions relative to this block's top-left."""
@@ -359,7 +475,7 @@ def _lay(ctx, members, frame, is_block):
                 if isinstance(k, str):
                     item_of[k] = nm
                     rel_of[k] = xy
-            if any(is_output(ctx.tree.nodes[k]) for k in rel if isinstance(k, str)):
+            if any(is_output(ctx.tree.nodes[k]) for k in rel if isinstance(k, str) and k in ctx.tree.nodes):
                 outs.append(nm)
         else:
             inf = ctx.info[nm]
@@ -431,10 +547,19 @@ def _lay(ctx, members, frame, is_block):
             # the part of a link inside a frame, between the frame edge and
             # the node: its reroutes continue the outer route through the frame
             L, side = vlinks[ei - len(elinks)]
-            ctx.vchains.setdefault(L, []).append((side, _depth(frame), keys))
+            ctx.vchains.setdefault(L, []).append((side, _vdepth(ctx, frame), keys))
     if is_block:
         return size[0] + 2 * MARGIN, size[1] + oy0 + MARGIN, out
     return size[0], size[1], out
+
+
+def _vdepth(ctx, block):
+    """Nesting depth of a frame or zone, counting zones (orders a link's inner routes)."""
+    d, p = 0, ctx.vpar.get(block.name, block.parent)
+    while p is not None and d < 1000:
+        d += 1
+        p = ctx.vpar.get(p.name, p.parent)
+    return d
 
 
 def _selection_scope(tree, selected_only):
@@ -493,13 +618,17 @@ def _build_context(tree, scope, hgap, vgap, use_reroutes):
                       dummy_h=REROUTE if use_reroutes else 8.0,
                       dummy_gap=10.0 if use_reroutes else 6.0,
                       dummy_w=REROUTE, reroutes=use_reroutes)
+    zones = _zones(tree, scope)
+    ctx.vpar = _virtual_parents(tree, scope, zones)
     ctx.kids, roots = {}, {}
-    for n in nodes:
-        p = n.parent
-        if p is not None and p.name in scope:
+    for n in nodes + list(zones.values()):
+        p = ctx.vpar[n.name]
+        if p is not None and (p.name in scope or p.name in zones):
             ctx.kids.setdefault(p.name, []).append(n)
         else:
             roots.setdefault(p.name if p is not None else None, []).append(n)
+    for nm in [k for k in ctx.kids if k in zones]:
+        ctx.kids[nm].sort(key=lambda n: n.name)   # same order every run
 
     ctx.orig = {}
     for n in nodes:
@@ -545,7 +674,7 @@ def _place_roots(ctx, roots):
     for pname, members in roots.items():
         frame = tree.nodes[pname] if pname is not None else None
         _, _, out = _lay(ctx, members, frame, False)
-        names = [k for k in out if isinstance(k, str)]
+        names = [k for k in out if isinstance(k, str) and k in tree.nodes]
         anchor = None
         for k in names:
             n = tree.nodes[k]
@@ -628,6 +757,7 @@ class _RerouteBuilder:
                 r = tree.nodes.new("NodeReroute")
                 r[AUTO] = 1
                 r.select = False
+                frame = getattr(frame, "frame", frame)   # a zone: its real frame
                 if frame is not None:
                     r.parent = frame
                 rn = r.name
@@ -656,6 +786,10 @@ class _RerouteBuilder:
             if not keys:
                 continue
             fn, fi, tn, ti = L
+            if "Viewer" in tree.nodes[tn].bl_idname:
+                # A Viewer rebuilds its sockets when its links change (5.x): relinking it through
+                # reroutes would merge its inputs. Viewer links stay direct.
+                continue
             in_sock = _in(tree, tn, ti)
             if in_sock is None or _out(tree, fn, fi) is None:
                 continue
@@ -686,7 +820,7 @@ class _RerouteBuilder:
 def _write_positions(tree, ctx, final):
     """Set node locations, parents before children (a child's location is
     relative to its frame)."""
-    names = [k for k in final if isinstance(k, str)]
+    names = [k for k in final if isinstance(k, str) and k in tree.nodes]
     names.sort(key=lambda k: _depth(tree.nodes[k]))
     for nm in names:
         n = tree.nodes[nm]
@@ -789,9 +923,15 @@ def restore_tree(tree, force=False):
                 return l, o, i
         return None, o, i
 
+    # inputs that get their original link back later in the replay: a Viewer there must not be
+    # left unlinked in between (it would drop that socket); the new link replaces the old one
+    relinked = set((op[1][2], op[1][3]) for op in data["ops"] if op[0] == "rm_link")
     for op in reversed(data["ops"] if full else []):
         kind = op[0]
         if kind == "add_link":
+            tn = N(op[1][2])
+            if tn is not None and "Viewer" in tn.bl_idname and (op[1][2], op[1][3]) in relinked:
+                continue
             l, _, _ = find_link(op[1])
             if l is not None:
                 tree.links.remove(l)
@@ -864,17 +1004,3 @@ def restore_tree(tree, force=False):
         n.location = (st["abs"][0] - px, st["abs"][1] - py)
     del tree[SNAP]
     return "full" if full else "positions"
-
-
-def group_trees(tree, seen=None):
-    """Node groups used inside `tree`, recursively (not including `tree`)."""
-    seen = set() if seen is None else seen
-    out = []
-    for n in tree.nodes:
-        sub = getattr(n, "node_tree", None)
-        if isinstance(sub, bpy.types.NodeTree) and sub.as_pointer() not in seen:
-            seen.add(sub.as_pointer())
-            if getattr(sub, "library", None) is None:
-                out.append(sub)
-            out.extend(group_trees(sub, seen))
-    return out
