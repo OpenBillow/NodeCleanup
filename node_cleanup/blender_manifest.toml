@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "node_cleanup"
-version = "1.0.1"
+version = "1.0.2"
 name = "Node Cleanup"
 tagline = "Compact, low-overlap automatic node layout that respects frames"
 maintainer = "OpenBillow"

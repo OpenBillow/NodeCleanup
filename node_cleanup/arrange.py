@@ -222,6 +222,21 @@ def connectivity(tree):
     for n in tree.nodes:
         if n.get("node_cleanup_bundle") == "combine":
             combine[n.get("node_cleanup_bundle_id")] = n
+    # socket.links scans every link of the tree on each call (5.x): index once
+    into = {}
+    for l in tree.links:
+        into.setdefault(l.to_socket.as_pointer(), []).append(l)
+
+    def first(sk):
+        return into[sk.as_pointer()][0]
+
+    def links_of(sk):
+        ls = into.get(sk.as_pointer(), [])
+        if len(ls) < 2:
+            return ls
+        if not hasattr(ls[0], "multi_input_sort_id"):
+            return _ordered_links(sk)
+        return sorted(ls, key=lambda l: l.multi_input_sort_id)
 
     def real(link):
         sock, muted = link.from_socket, _muted(link)
@@ -229,7 +244,7 @@ def connectivity(tree):
         while seen < 10000:
             seen += 1
             if is_reroute(n) and n.inputs[0].is_linked:
-                l = n.inputs[0].links[0]
+                l = first(n.inputs[0])
             elif n.get("node_cleanup_bundle") == "separate":
                 # our own bundle: look through it to what feeds the Combine side
                 c = combine.get(n.get("node_cleanup_bundle_id"))
@@ -237,8 +252,8 @@ def connectivity(tree):
                 if c is None or i >= len(c.inputs) or not c.inputs[i].is_linked:
                     break
                 if n.inputs[0].is_linked:
-                    muted = muted or _muted(n.inputs[0].links[0])
-                l = c.inputs[i].links[0]
+                    muted = muted or _muted(first(n.inputs[0]))
+                l = first(c.inputs[i])
             else:
                 break
             muted = muted or _muted(l)
@@ -251,7 +266,7 @@ def connectivity(tree):
             continue
         for i, sk in enumerate(n.inputs):
             if sk.is_linked:
-                out[(n.name, i)] = [real(l) for l in _ordered_links(sk)]
+                out[(n.name, i)] = [real(l) for l in links_of(sk)]
     return out
 
 
@@ -817,11 +832,37 @@ class _RerouteBuilder:
         return len(self.made)
 
 
+def _set_abs(tree, places):
+    """Move nodes to absolute positions [(node, x, y)], parents before children.
+    Node.location is relative to the parent frame. All are written in one batch:
+    each single location write makes Blender update the whole tree."""
+    nodes = list(tree.nodes)
+    loc = [0.0] * (2 * len(nodes))
+    tree.nodes.foreach_get("location", loc)
+    idx = {n.name: i for i, n in enumerate(nodes)}
+    new_abs = {}
+
+    def absolute(n):
+        a = new_abs.get(n.name)
+        if a is None:
+            i = idx[n.name]
+            px, py = absolute(n.parent) if n.parent is not None else (0.0, 0.0)
+            a = new_abs[n.name] = (loc[2 * i] + px, loc[2 * i + 1] + py)
+        return a
+    for n, X, Y in places:
+        px, py = absolute(n.parent) if n.parent is not None else (0.0, 0.0)
+        i = idx[n.name]
+        loc[2 * i], loc[2 * i + 1] = X - px, Y - py
+        new_abs[n.name] = (X, Y)
+    tree.nodes.foreach_set("location", loc)
+    tree.update_tag()
+
+
 def _write_positions(tree, ctx, final):
-    """Set node locations, parents before children (a child's location is
-    relative to its frame)."""
+    """Set node locations from final (absolute, y down)."""
     names = [k for k in final if isinstance(k, str) and k in tree.nodes]
     names.sort(key=lambda k: _depth(tree.nodes[k]))
+    places = []
     for nm in names:
         n = tree.nodes[nm]
         x, y = final[nm]
@@ -830,8 +871,8 @@ def _write_positions(tree, ctx, final):
             X, Y = X + REROUTE * 0.5, Y - REROUTE * 0.5
         if nm in ctx.block and not n.shrink:
             n.width, n.height = ctx.block[nm]
-        px, py = abs_loc(n.parent) if n.parent is not None else (0.0, 0.0)
-        n.location = (X - px, Y - py)
+        places.append((n, X, Y))
+    _set_abs(tree, places)
 
 
 def arrange_tree(tree, hgap=60.0, vgap=30.0, use_reroutes=False,
@@ -991,6 +1032,7 @@ def restore_tree(tree, force=False):
             p = snap[p]["parent"]
         return d
 
+    places = []
     for nm in sorted(snap, key=sdepth):
         n = N(nm)
         if n is None:
@@ -1000,7 +1042,7 @@ def restore_tree(tree, force=False):
         st = snap[nm]
         if is_frame(n) and not n.shrink:
             n.width, n.height = st["w"], st["h"]
-        px, py = abs_loc(n.parent) if n.parent is not None else (0.0, 0.0)
-        n.location = (st["abs"][0] - px, st["abs"][1] - py)
+        places.append((n, st["abs"][0], st["abs"][1]))
+    _set_abs(tree, places)
     del tree[SNAP]
     return "full" if full else "positions"

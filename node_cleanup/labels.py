@@ -12,27 +12,46 @@ from .arrange import AUTO, REROUTE, abs_loc, is_reroute
 MAX_CHAIN = 10000   # reroutes can be wired into a loop; never walk one for ever
 
 
-def _link_source(r):
+class _Links:
+    """Links by socket, indexed once: socket.links scans every link of the tree
+    on each call. Labelling never changes links, so the index stays valid."""
+
+    def __init__(self, tree):
+        self.by = {}
+        for l in tree.links:
+            self.by.setdefault(l.to_socket.as_pointer(), []).append(l)
+            self.by.setdefault(l.from_socket.as_pointer(), []).append(l)
+
+    def of(self, sock):
+        return self.by.get(sock.as_pointer(), [])
+
+    def source(self, node):
+        """The node feeding a reroute's input."""
+        return self.of(node.inputs[0])[0].from_node
+
+
+def _link_source(r, ix=None):
     """Real (node, socket) feeding reroute r."""
+    ix = ix or _Links(r.id_data)
     for _ in range(MAX_CHAIN):
         if not (is_reroute(r) and r.inputs[0].is_linked):
             break
-        l = r.inputs[0].links[0]
+        l = ix.of(r.inputs[0])[0]
         r, sock = l.from_node, l.from_socket
         if not is_reroute(r):
             return r, sock
     return None, None
 
 
-def _real_targets(r, seen=None):
+def _real_targets(r, ix, seen=None):
     seen = set() if seen is None else seen
     out = []
-    for l in r.outputs[0].links:
+    for l in ix.of(r.outputs[0]):
         t = l.to_node
         if t.name in seen:
             continue
         seen.add(t.name)
-        out += _real_targets(t, seen) if is_reroute(t) else [t]
+        out += _real_targets(t, ix, seen) if is_reroute(t) else [t]
     return out
 
 
@@ -69,17 +88,18 @@ def label_long_links(tree, min_len=1200.0, spacing=40.0):
     and end of a long link. Ends before middles, longest links first; a label is shown only if its box keeps `spacing`
     clear of every label already placed."""
     cands = []
+    ix = _Links(tree)
     for r in tree.nodes:
         if not (is_reroute(r) and r.get(AUTO)) or not r.inputs[0].is_linked:
             continue
-        first = not is_reroute(r.inputs[0].links[0].from_node)
-        direct = [l.to_node for l in r.outputs[0].links if not is_reroute(l.to_node)]
+        first = not is_reroute(ix.source(r))
+        direct = [l.to_node for l in ix.of(r.outputs[0]) if not is_reroute(l.to_node)]
         if not first and not direct:
             continue
-        src, sock = _link_source(r)
+        src, sock = _link_source(r, ix)
         if src is None:
             continue
-        ends = _real_targets(r) if first else direct
+        ends = _real_targets(r, ix) if first else direct
         sx = abs_loc(src)[0]
         d = max(abs(abs_loc(t)[0] - sx) for t in ends) if ends else 0.0
         if d < min_len:
@@ -98,11 +118,11 @@ def label_long_links(tree, min_len=1200.0, spacing=40.0):
         cands.append((0, -d, r.name, text))
         if direct and not first:
             # middle: the reroute on the way here closest to halfway across
-            path, u = [], r.inputs[0].links[0].from_node
+            path, u = [], ix.source(r)
             while (len(path) < MAX_CHAIN and is_reroute(u) and u.inputs[0].is_linked
-                   and is_reroute(u.inputs[0].links[0].from_node)):
+                   and is_reroute(ix.source(u))):
                 path.append(u)
-                u = u.inputs[0].links[0].from_node
+                u = ix.source(u)
             if path:
                 mx = 0.5 * (sx + sum(abs_loc(t)[0] for t in direct) / len(direct))
                 m = min(path, key=lambda u: (abs(abs_loc(u)[0] - mx), u.name))
@@ -131,7 +151,7 @@ def label_long_links(tree, min_len=1200.0, spacing=40.0):
         for _ in range(MAX_CHAIN):
             if not (is_reroute(u) and u.inputs[0].is_linked):
                 break
-            u = u.inputs[0].links[0].from_node
+            u = ix.source(u)
             if is_reroute(u) and u.label:
                 if u.get(AUTO) and u.label.strip():
                     r.label = " "
