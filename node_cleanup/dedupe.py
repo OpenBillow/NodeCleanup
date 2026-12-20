@@ -1,5 +1,5 @@
 """Merge duplicate nodes: same type, same settings, same unlinked input values
-and the same inputs. Works on any node tree, Blender 2.80+.
+and the same inputs. Works on any node tree, Blender 2.93+.
 
 Nodes are compared in dependency order, so identical chains collapse in one
 pass. A node is never merged if that would change the result: outputs,

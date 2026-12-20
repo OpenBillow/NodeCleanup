@@ -19,7 +19,7 @@ Use the **Bug report** form under [Issues](https://github.com/OpenBillow/NodeCle
    blender -b --python tests/bundle_test.py
    ```
 
-   Run them in at least one current Blender release. If your change touches older-Blender code paths, run them there too: the add-on supports Blender 2.80 and newer.
+   Run them in at least one current Blender release. If your change touches older-Blender code paths, run them there too: the add-on supports Blender 2.93 and newer.
 3. Open a pull request saying what it changes, why, and which Blender versions you tested.
 
 ### The one rule that matters

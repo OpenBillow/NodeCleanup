@@ -2,7 +2,7 @@ bl_info = {
     "name": "Node Cleanup",
     "author": "OpenBillow",
     "version": (1, 0, 0),
-    "blender": (2, 80, 0),
+    "blender": (2, 93, 0),
     "location": "Node Editor > Node > Arrange Nodes, Sidebar > Arrange",
     "description": "Compact, low-overlap automatic layout for any node tree, respecting frames; merge duplicate nodes",
     "doc_url": "https://openbillow.com",
