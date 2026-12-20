@@ -9,11 +9,13 @@ More information and before/after screenshots: https://openbillow.com/node-clean
 Get the zip from the [latest release](https://github.com/OpenBillow/NodeCleanup/releases/latest):
 
 - **Blender 4.2 and newer:** `node_cleanup-<version>.zip`. Drag it into Blender, or use Edit > Preferences > Get Extensions > Install from Disk.
-- **Blender 2.80 to 4.1:** `node_cleanup.zip`. Install it in Edit > Preferences > Add-ons > Install.
+- **Blender 2.93 to 4.1:** `node_cleanup.zip`. Install it in Edit > Preferences > Add-ons > Install.
 
 Do not use GitHub's green **Code > Download ZIP** button: that zip holds the whole repository and Blender cannot install it.
 
 ## Use
+
+Tested in Blender 2.93 to 5.3, and in the 5.4 alpha.
 
 In any node editor open the sidebar (N), go to the **Arrange** tab and press **Arrange Nodes**. It is also in the Node menu.
 
