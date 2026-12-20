@@ -1,0 +1,89 @@
+name: Bug report
+description: Something went wrong when arranging, merging, bundling or restoring nodes
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! A .blend file that shows the problem is the most useful thing you can give: layout bugs are very hard to fix without one.
+  - type: input
+    id: blender
+    attributes:
+      label: Blender version
+      description: Help > About Blender, e.g. 5.2.2 LTS
+    validations:
+      required: true
+  - type: input
+    id: addon
+    attributes:
+      label: Node Cleanup version
+      description: Edit > Preferences > Add-ons (or Get Extensions) > Node Cleanup
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: tree
+    attributes:
+      label: Node tree type
+      options:
+        - Geometry Nodes
+        - Shader (material, world or light)
+        - Compositor
+        - Texture
+        - Other / add-on node tree
+    validations:
+      required: true
+  - type: dropdown
+    id: action
+    attributes:
+      label: What were you doing?
+      multiple: true
+      options:
+        - Arrange Nodes
+        - Merge Duplicate Nodes
+        - Restore Previous Layout
+        - Unbundle
+    validations:
+      required: true
+  - type: checkboxes
+    id: settings
+    attributes:
+      label: Settings that were on
+      options:
+        - label: Merge Duplicates First
+        - label: Reroutes
+        - label: Label Long Links
+        - label: Remove Existing Reroutes
+        - label: Selected Only
+        - label: Include Node Groups
+        - label: Bundle Long Links
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of problem?
+      options:
+        - The tree computes something different afterwards (links changed, nodes lost)
+        - Nodes or frames overlap, or links run behind nodes
+        - The layout is hard to read
+        - An error message or a crash
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: Before and after screenshots of the node editor help a lot.
+    validations:
+      required: true
+  - type: textarea
+    id: error
+    attributes:
+      label: Error message
+      description: If Blender showed an error, paste it here (Window > Toggle System Console on Windows; the terminal on Linux and macOS).
+      render: text
+  - type: textarea
+    id: blend
+    attributes:
+      label: .blend file
+      description: Drag a .blend into this box, or zip it first if GitHub refuses the file type. Cut it down to the node tree that shows the problem if you can. If you can't share it, say so.
