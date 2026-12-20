@@ -1,0 +1,42 @@
+# Node Cleanup
+
+A free Blender add-on that arranges any node tree into a compact, readable layout: geometry nodes, shaders, compositing and node groups. It respects your frames and never changes what the tree does.
+
+More information and before/after screenshots: https://openbillow.com/node-cleanup/
+
+## Download
+
+Get the zip from the [latest release](https://github.com/OpenBillow/NodeCleanup/releases/latest):
+
+- **Blender 4.2 and newer:** `node_cleanup-<version>.zip`. Drag it into Blender, or use Edit > Preferences > Get Extensions > Install from Disk.
+- **Blender 2.80 to 4.1:** `node_cleanup.zip`. Install it in Edit > Preferences > Add-ons > Install.
+
+Do not use GitHub's green **Code > Download ZIP** button: that zip holds the whole repository and Blender cannot install it.
+
+## Use
+
+In any node editor open the sidebar (N), go to the **Arrange** tab and press **Arrange Nodes**. It is also in the Node menu.
+
+- **Reroutes** (optional): links that skip columns go around nodes instead of behind them; long ones are labelled at each end.
+- **Merge Duplicates First / Merge Duplicate Nodes:** merges nodes with the same type, settings, values and inputs. Nodes with keyframes or drivers, outputs, viewers, zones and bakes are never merged.
+- **Bundle Long Links** (Blender 5.1+): several long links into one node travel as one bundle; **Unbundle** takes them apart.
+- **Selected Only** and **Include Node Groups**.
+
+After every arrange the add-on checks that each input is still fed by the same output, in the same order, muted or not; if not, it puts the tree back and says so. Ctrl+Z undoes an arrange, and **Restore Previous Layout** undoes the last arrange on a tree, even after saving and reopening the file.
+
+## Tests
+
+The tests run inside Blender, headless:
+
+```
+blender -b --python tests/bl_test.py -- /tmp/out.json synth
+blender -b --python tests/dedupe_test.py
+blender -b --python tests/safety_test.py
+blender -b --python tests/bundle_test.py
+```
+
+Each prints a summary line such as `SFTEST 5.2.2 fails=0`.
+
+## Licence
+
+GPL-3.0-or-later (see `node_cleanup/LICENSE`). Made by [OpenBillow](https://openbillow.com). Bugs and ideas: [issues](https://github.com/OpenBillow/NodeCleanup/issues).
