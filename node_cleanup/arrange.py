@@ -1,6 +1,6 @@
 """Blender side: read a node tree, run the layout, write it back.
 
-Works on Blender 2.80+. Node.location is relative to the parent frame in every
+Works on Blender 2.93+. Node.location is relative to the parent frame in every
 version, so absolute positions are the sum of locations up the parent chain.
 """
 
