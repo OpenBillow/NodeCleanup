@@ -17,10 +17,13 @@ Do not use GitHub's green **Code > Download ZIP** button: that zip holds the who
 
 In any node editor open the sidebar (N), go to the **Arrange** tab and press **Arrange Nodes**. It is also in the Node menu.
 
+It only changes the node tree shown in that editor. Node groups used in the tree are left as they are; to arrange the inside of a group, open it with Tab and press Arrange Nodes there.
+
 - **Reroutes** (optional): links that skip columns go around nodes instead of behind them; long ones are labelled at each end.
 - **Merge Duplicates First / Merge Duplicate Nodes:** merges nodes with the same type, settings, values and inputs. Nodes with keyframes or drivers, outputs, viewers, zones and bakes are never merged.
 - **Bundle Long Links** (Blender 5.1+): several long links into one node travel as one bundle; **Unbundle** takes them apart.
-- **Selected Only** and **Include Node Groups**.
+- **Selected Only**: arrange just the selected nodes (and the contents of selected frames).
+- Geometry-node zones (Repeat, For Each Element, Simulation) are kept together as blocks, like frames.
 
 After every arrange the add-on checks that each input is still fed by the same output, in the same order, muted or not; if not, it puts the tree back and says so. Ctrl+Z undoes an arrange, and **Restore Previous Layout** undoes the last arrange on a tree, even after saving and reopening the file.
 

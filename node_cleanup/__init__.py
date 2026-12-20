@@ -40,8 +40,6 @@ def _props():
                                                      "another label (longest links are labelled first)"),
         "selected_only": P.BoolProperty(name="Selected Only", default=False,
                                         description="Arrange only the selected nodes (and the contents of selected frames)"),
-        "include_groups": P.BoolProperty(name="Include Node Groups", default=False,
-                                         description="Also arrange the inside of every node group used in this tree"),
         "use_bundles": P.BoolProperty(name="Bundle Long Links", default=False,
                                       description="Blender 5.1+: route several long links into the same node "
                                                   "through one Combine/Separate Bundle pair"),
@@ -52,7 +50,7 @@ def _props():
     }
 
 
-KEYS = ("hgap", "vgap", "merge_first", "use_reroutes", "label_links", "label_min_length", "label_spacing", "remove_reroutes", "selected_only", "include_groups",
+KEYS = ("hgap", "vgap", "merge_first", "use_reroutes", "label_links", "label_min_length", "label_spacing", "remove_reroutes", "selected_only",
         "use_bundles", "bundle_min_links", "bundle_min_span")
 
 NodeCleanupSettings = type("NodeCleanupSettings", (bpy.types.PropertyGroup,),
@@ -85,7 +83,6 @@ def _draw_opts(layout, data, tree=None):
         sub.prop(data, "label_spacing")
     col.prop(data, "remove_reroutes")
     col.prop(data, "selected_only")
-    col.prop(data, "include_groups")
     if bundles.supported(tree):
         col = layout.column()
         col.prop(data, "use_bundles")
@@ -96,7 +93,7 @@ def _draw_opts(layout, data, tree=None):
 
 
 class NODE_OT_cleanup_arrange(bpy.types.Operator):
-    """Arrange nodes into a compact, readable layout"""
+    """Arrange the nodes in this editor into a compact, readable layout. Only this tree is changed: to arrange the inside of a node group, open it (Tab) first"""
     bl_idname = "node.cleanup_arrange"
     bl_label = "Arrange Nodes"
     bl_options = {"REGISTER", "UNDO"}
@@ -118,9 +115,7 @@ class NODE_OT_cleanup_arrange(bpy.types.Operator):
 
     def execute(self, context):
         tree = _edit_tree(context)
-        trees = [tree]
-        if self.include_groups:
-            trees += arrange.group_trees(tree)
+        trees = [tree]   # only the tree in this editor; open a group (Tab) to arrange its inside
         total = {"nodes": 0, "reroutes_added": 0, "bundles": 0, "merged": 0, "labels": 0}
         done = 0
         for t in trees:
@@ -179,14 +174,12 @@ class NODE_OT_cleanup_restore(bpy.types.Operator):
 
 
 class NODE_OT_cleanup_merge_duplicates(bpy.types.Operator):
-    """Merge nodes that do exactly the same thing (same type, settings, values and inputs)"""
+    """Merge nodes in this editor that do exactly the same thing (same type, settings, values and inputs). Node groups used here are not changed"""
     bl_idname = "node.cleanup_merge_duplicates"
     bl_label = "Merge Duplicate Nodes"
     bl_options = {"REGISTER", "UNDO"}
     selected_only: bpy.props.BoolProperty(name="Selected Only", default=False,
                                           description="Only merge selected nodes")
-    include_groups: bpy.props.BoolProperty(name="Include Node Groups", default=False,
-                                           description="Also merge inside every node group used in this tree")
 
     @classmethod
     def poll(cls, context):
@@ -195,13 +188,12 @@ class NODE_OT_cleanup_merge_duplicates(bpy.types.Operator):
 
     def invoke(self, context, event):
         s = context.scene.node_cleanup
-        self.selected_only, self.include_groups = s.selected_only, s.include_groups
+        self.selected_only = s.selected_only
         return self.execute(context)
 
     def execute(self, context):
         tree = _edit_tree(context)
-        trees = [tree] + (arrange.group_trees(tree) if self.include_groups else [])
-        n = sum(dedupe.merge_duplicates(t, self.selected_only and t is tree) for t in trees)
+        n = dedupe.merge_duplicates(tree, self.selected_only)
         self.report({"INFO"}, "Merged %d duplicate node%s" % (n, "" if n == 1 else "s"))
         return {"FINISHED"}
 

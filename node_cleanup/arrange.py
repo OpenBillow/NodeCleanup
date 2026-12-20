@@ -994,17 +994,3 @@ def restore_tree(tree, force=False):
         n.location = (st["abs"][0] - px, st["abs"][1] - py)
     del tree[SNAP]
     return "full" if full else "positions"
-
-
-def group_trees(tree, seen=None):
-    """Node groups used inside `tree`, recursively (not including `tree`)."""
-    seen = set() if seen is None else seen
-    out = []
-    for n in tree.nodes:
-        sub = getattr(n, "node_tree", None)
-        if isinstance(sub, bpy.types.NodeTree) and sub.as_pointer() not in seen:
-            seen.add(sub.as_pointer())
-            if getattr(sub, "library", None) is None:
-                out.append(sub)
-            out.extend(group_trees(sub, seen))
-    return out
