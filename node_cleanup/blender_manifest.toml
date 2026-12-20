@@ -1,12 +1,12 @@
 schema_version = "1.0.0"
 
 id = "node_cleanup"
-version = "1.0.0"
+version = "1.0.1"
 name = "Node Cleanup"
 tagline = "Compact, low-overlap automatic node layout that respects frames"
 maintainer = "OpenBillow"
 type = "add-on"
-website = "https://openbillow.com"
+website = "https://openbillow.com/node-cleanup/"
 tags = ["Node"]
 blender_version_min = "4.2.0"
 license = ["SPDX:GPL-3.0-or-later"]
