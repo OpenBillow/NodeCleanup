@@ -82,6 +82,8 @@ def bundle_links(tree, scope, min_links=3, min_span=3, ops=None):
             continue
         if b.get(MARK) or a.get(MARK) or l.from_socket.type not in _TYPES:
             continue
+        if "Viewer" in b.bl_idname:   # a Viewer rebuilds its sockets when relinked
+            continue
         if layer.get(a.name, 0) - layer.get(b.name, 0) < min_span:
             continue
         groups.setdefault(b.name, []).append((a.name, arrange._sock_index(l.from_socket, a.outputs),

@@ -786,6 +786,10 @@ class _RerouteBuilder:
             if not keys:
                 continue
             fn, fi, tn, ti = L
+            if "Viewer" in tree.nodes[tn].bl_idname:
+                # A Viewer rebuilds its sockets when its links change (5.x): relinking it through
+                # reroutes would merge its inputs. Viewer links stay direct.
+                continue
             in_sock = _in(tree, tn, ti)
             if in_sock is None or _out(tree, fn, fi) is None:
                 continue
@@ -919,9 +923,15 @@ def restore_tree(tree, force=False):
                 return l, o, i
         return None, o, i
 
+    # inputs that get their original link back later in the replay: a Viewer there must not be
+    # left unlinked in between (it would drop that socket); the new link replaces the old one
+    relinked = set((op[1][2], op[1][3]) for op in data["ops"] if op[0] == "rm_link")
     for op in reversed(data["ops"] if full else []):
         kind = op[0]
         if kind == "add_link":
+            tn = N(op[1][2])
+            if tn is not None and "Viewer" in tn.bl_idname and (op[1][2], op[1][3]) in relinked:
+                continue
             l, _, _ = find_link(op[1])
             if l is not None:
                 tree.links.remove(l)
